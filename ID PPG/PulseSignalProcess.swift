@@ -47,7 +47,7 @@ struct PulseSignalProcessor {
     let sampleRate = 30.0
     let minBPM = 42.0
     let maxBPM = 240.0
-    let minimumSeconds = 10.0
+    let minimumSeconds = 3.0//lowered minimum time //10
 
 
     // This function connects all our processing steps.
