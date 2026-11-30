@@ -41,18 +41,13 @@ struct ResultsView: View {
                         )
                     )
                     .multilineTextAlignment(.center)
-                
+
                 Text("Based on population averages")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             .padding(.horizontal, 20)
-<<<<<<< Updated upstream
-            
-            
-=======
 
->>>>>>> Stashed changes
             // MARK: - BPM
             
             VStack(spacing: 6) {
@@ -104,12 +99,7 @@ struct ResultsView: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 12)
-<<<<<<< Updated upstream
-            
-            
-=======
 
->>>>>>> Stashed changes
             // MARK: - Waveform
             
             VStack(spacing: 10) {
@@ -160,12 +150,7 @@ struct ResultsView: View {
                     style: .continuous
                 )
             )
-<<<<<<< Updated upstream
-            
-            
-=======
 
->>>>>>> Stashed changes
             // MARK: - Confidence / Signal Quality
             
             VStack(spacing: 4) {
