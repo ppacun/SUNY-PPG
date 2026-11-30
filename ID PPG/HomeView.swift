@@ -37,9 +37,7 @@ struct HomeView: View {
                             .onTapGesture {
                                 neverShowWarning = false
                             }
-                            .onTapGesture(count: 3) {
-                                   showTestResults = true
-                               }
+                            
                         
                         Text("Measure your pulse using your iPhone camera.")
                             .font(.subheadline)
