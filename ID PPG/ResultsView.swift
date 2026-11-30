@@ -41,13 +41,14 @@ struct ResultsView: View {
                         )
                     )
                     .multilineTextAlignment(.center)
-
+                
                 Text("Based on population averages")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             .padding(.horizontal, 20)
-
+            
+            
             // MARK: - BPM
             
             VStack(spacing: 6) {
@@ -99,7 +100,8 @@ struct ResultsView: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 12)
-
+            
+            
             // MARK: - Waveform
             
             VStack(spacing: 10) {
@@ -150,7 +152,8 @@ struct ResultsView: View {
                     style: .continuous
                 )
             )
-
+            
+            
             // MARK: - Confidence / Signal Quality
             
             VStack(spacing: 4) {
@@ -169,7 +172,6 @@ struct ResultsView: View {
                 )
                 .font(.headline)
                 .foregroundStyle(.primary)
-<<<<<<< Updated upstream
                 //signal quality addition
                 HStack(spacing: 6) {
                     Image(systemName:
@@ -195,12 +197,6 @@ struct ResultsView: View {
             Spacer()
             
             
-=======
-            }
-
-            Spacer()
-
->>>>>>> Stashed changes
             // MARK: - Save
             
             Button {
@@ -245,8 +241,8 @@ struct ResultsView: View {
             .disabled(averageBPM == nil)
             .opacity(
                 averageBPM == nil
-                    ? 0.5
-                    : 1
+                ? 0.5
+                : 1
             )
             
             
@@ -303,7 +299,9 @@ struct ResultsView: View {
         .navigationTitle("Results")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
-        
+        .onAppear {
+            UIApplication.shared.isIdleTimerDisabled = false
+        }
         .toolbar {
             
             ToolbarItem(
@@ -357,7 +355,7 @@ struct ResultsView: View {
                 $showPastReadings
         ) {
             
-            PastReadingsView()
+            PastReadingsView().navigationBarBackButtonHidden()
         }
     }
     
@@ -503,7 +501,6 @@ struct ResultsView: View {
         
         return minimum...maximum
     }
-<<<<<<< Updated upstream
     
     
     // MARK: - Preview
@@ -519,22 +516,6 @@ struct ResultsView: View {
                     averageBPM: 72,
                     confidencePCT: 85,
                     signalQualityLabel: "Good Signal",
-=======
-
-    // MARK: - Preview
-
-    struct ResultsView_Previews:
-        PreviewProvider
-    {
-
-        static var previews: some View {
-
-            NavigationStack {
-
-                ResultsView(
-                    averageBPM: 72,
-                    confidencePCT: 99.9,
->>>>>>> Stashed changes
                     finalPPGWaveform: []
                 )
             }

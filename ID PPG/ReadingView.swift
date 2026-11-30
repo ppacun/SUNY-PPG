@@ -34,7 +34,9 @@ struct ReadingView: View {
     @State private var rgbDisplayTask: DispatchWorkItem?
     @AppStorage("neverShowWarning")
     private var neverShowWarning = false
-
+    @AppStorage("hasSeenCameraGuide")
+    private var hasSeenCameraGuide = false
+    @State private var showCameraGuide = false
     private let minRVal = 110//140
     private let maxBVal = 70
     private let maxGVal = 130// G > 40 pushing to hard.
@@ -328,16 +330,15 @@ struct ReadingView: View {
         .navigationBarTitleDisplayMode(.inline)
 
         .onAppear {
-
             showWarning = !neverShowWarning
-
+            showCameraGuide = !neverShowWarning
             camera.turnFlashlightOn()
         }
 
         .onDisappear {
 
             camera.turnFlashlightOff()
-
+            UIApplication.shared.isIdleTimerDisabled = false
             ecgWave.stop()
         }
 
@@ -374,7 +375,17 @@ struct ReadingView: View {
                 finalPPGWaveform: finalPPGWaveform
             )
         }
+        .fullScreenCover(
+                isPresented:
+                    $showCameraGuide
+            ) {
 
+                CameraPlacementGuideView {
+
+                    showWarning =
+                        !neverShowWarning
+                }
+            }
         .sheet(
             isPresented: Binding(
                 get: {
@@ -1024,7 +1035,7 @@ struct ReadingView: View {
     private func startMeasurement() {
 
         isReading = true
-
+        UIApplication.shared.isIdleTimerDisabled = true
         startTime = Date()
 
         secondsRemaining =
@@ -1089,7 +1100,7 @@ struct ReadingView: View {
         AudioServicesPlaySystemSound(
             kSystemSoundID_Vibrate
         )
-
+        UIApplication.shared.isIdleTimerDisabled = false
         finalPPGWaveform =
             ecgWave.points
 

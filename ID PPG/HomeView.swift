@@ -83,7 +83,7 @@ struct HomeView: View {
                     VStack(spacing: 14) {
                         
                         NavigationLink {
-                            PastReadingsView()
+                            PastReadingsView().navigationBarBackButtonHidden()
                         } label: {
                             
                             MainGrayButton(
