@@ -16,7 +16,7 @@ struct HowItWorksView: View {
                         .foregroundStyle(.red)
                     Text("How It Works")
                         .font(.system(size:42, weight: .bold))
-                    Text("Your heart rate in four simple steps")
+                    Text("Your heart rate in five simple steps")
                         .font(.title3)
                         .foregroundStyle(.gray)
                         .multilineTextAlignment(.center)
@@ -42,6 +42,11 @@ struct HowItWorksView: View {
                         icon: "heart.fill",
                         title: "4. Estimate Your Heart Rate",
                         description: "The detected pulse is converted into an estimated heart rate in beats per minute, or BPM."
+                    )
+                    StepCard(
+                        icon: "chart.bar.fill",
+                        title: "5. Mode-Based Averaging",
+                        description: "The app identifies the most frequently occurring rounded BPM and averages the original readings within 5 BPM above and below it. This helps reduce the influence of unstable readings on your final heart rate estimate."
                     )
                 }
                 Text("For best results, keep your finger still and fully cover the camera and flash during the measurement.")

@@ -53,7 +53,7 @@ struct ResultsView: View {
             
             VStack(spacing: 6) {
                 
-                Text("AVERAGE HEART RATE")
+                Text("ESTIMATED HEART RATE")
                     .font(
                         .system(
                             size: 12,
