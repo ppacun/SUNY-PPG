@@ -49,23 +49,52 @@ struct ReadingView: View {
         fingerDetected && camera.centerGreen > 40
     }
 
-    // MARK: - Average BPM
-
+    //average bpm, im gonna change this to mode like the most occuring bpm value will display
     private var averageBPM: Double? {
+        let values = bpmValuesThisReading.filter {
+            $0.isFinite && $0 > 0
+        }
+        guard !values.isEmpty else {
+            return nil
+        }
+        //round bpm values for frequency counting
+        let roundedValues = values.map { Int($0.rounded()) }
 
-        guard !bpmValuesThisReading.isEmpty else {
+        //count how often each bpm occurs
+        let frequencies = Dictionary(
+            grouping: roundedValues,
+            by: { $0 }
+        ).mapValues { $0.count }
+
+        //find the most frequently occurring bpm
+        guard let mode = frequencies.max(by: {
+            if $0.value == $1.value {
+                return $0.key > $1.key
+            }
+            return $0.value < $1.value
+        })?.key else {
             return nil
         }
 
-        return bpmValuesThisReading.reduce(0, +)
-            / Double(bpmValuesThisReading.count)
+        //keep readings within plus or minus 5 bpm of the mode
+        let tolerance = 5.0
+
+        let filteredValues = values.filter {
+            abs($0 - Double(mode)) <= tolerance
+        }
+        guard !filteredValues.isEmpty else {
+            return nil
+        }
+
+        //average the selected bpm estimates
+        return filteredValues.reduce(0, +)
+            / Double(filteredValues.count)
     }
     private var validMeasurementPosition: Bool {
         fingerDetected && !pressingTooHard
     }
 
-    // MARK: - Signal Quality
-
+    //signal quality here:
     private var signalQualityPercent: Double {
 
         min(
@@ -1096,6 +1125,13 @@ struct ReadingView: View {
     // MARK: - Complete Measurement
 
     private func completeMeasurement() {
+        //testing
+        print("Original Mean BPM:",
+              bpmValuesThisReading.reduce(0, +)
+              / Double(bpmValuesThisReading.count))
+        print("Mode-Based Average BPM:",
+              averageBPM ?? 0)
+        //testing
 
         AudioServicesPlaySystemSound(
             kSystemSoundID_Vibrate
