@@ -3,7 +3,6 @@
 //  ID PPG
 //
 //  Created by Mamadou Wague on 10/29/2026
-//
 
 import SwiftUI
 import Charts
@@ -137,27 +136,51 @@ enum VarianceLevel {
     }
 }
 
+// Time window shown on the Past Readings graph.
+enum ReadingRange: String, CaseIterable, Identifiable {
+    case week = "Week"
+    case month = "30 Days"
+    case all = "All Time"
+
+    var id: String { rawValue }
+
+    // Number of days back from now (nil = no limit).
+    var days: Int? {
+        switch self {
+        case .week: return 7
+        case .month: return 30
+        case .all: return nil
+        }
+    }
+
+    var caption: String {
+        switch self {
+        case .week: return "Past 7 days"
+        case .month: return "Past 30 days"
+        case .all: return "All time"
+        }
+    }
+}
+
 //Past Readings screen
 struct PastReadingsView: View {
     @ObservedObject private var store = ReadingStore.shared
     @AppStorage("patientAge") private var patientAge = 18.0
     @State private var confirmDeleteAll = false
     @State private var selectedReadingID: UUID?
+    @State private var range: ReadingRange = .month
+    @State private var activityFilter: ReadingActivity? = nil
 
     var body: some View {
         VStack(spacing: 0) {
             summaryHeader
                 .padding()
 
-            // Graph of the most recent readings (hidden until something is saved)
+            // Filters + graph (hidden until something is saved)
             if !store.readings.isEmpty {
-                ReadingsGraph(
-                    readings: store.readings,
-                    age: patientAge,
-                    selectedID: $selectedReadingID
-                )
-                .padding(.horizontal)
-                .padding(.bottom, 8)
+                graphCard
+                    .padding(.horizontal)
+                    .padding(.bottom, 8)
             }
 
             Divider()
@@ -184,6 +207,13 @@ struct PastReadingsView: View {
         }
         // Clear the graph selection if a reading is added or deleted, or when leaving the screen
         .onChange(of: store.readings.count) { _ in
+            selectedReadingID = nil
+        }
+        // A filter change can remove the selected dot, so clear the selection
+        .onChange(of: range) { _ in
+            selectedReadingID = nil
+        }
+        .onChange(of: activityFilter) { _ in
             selectedReadingID = nil
         }
         .onDisappear {
@@ -231,6 +261,72 @@ struct PastReadingsView: View {
         ) {
             Button("Delete all", role: .destructive) { store.deleteAll() }
         }
+    }
+
+    // Readings that match the chosen time range and activity (newest first).
+    private var filteredReadings: [SavedReading] {
+        let cutoff = range.days.flatMap {
+            Calendar.current.date(byAdding: .day, value: -$0, to: Date())
+        }
+        return store.readings.filter { reading in
+            if let cutoff, reading.date < cutoff { return false }
+            if let activityFilter, reading.activity != activityFilter { return false }
+            return true
+        }
+    }
+
+    private func graphCaption(count: Int) -> String {
+        var parts = [range.caption]
+        if let activityFilter { parts.append(activityFilter.rawValue) }
+        parts.append("\(count) \(count == 1 ? "reading" : "readings")")
+        return parts.joined(separator: " · ")
+    }
+
+    private var graphCard: some View {
+        let filtered = filteredReadings
+        let chipOptions: [ReadingActivity?] = [nil] + ReadingActivity.allCases.map { Optional($0) }
+
+        return VStack(spacing: 10) {
+            Picker("Time range", selection: $range) {
+                ForEach(ReadingRange.allCases) { option in
+                    Text(option.rawValue).tag(option)
+                }
+            }
+            .pickerStyle(.segmented)
+
+            HStack(spacing: 6) {
+                ForEach(chipOptions, id: \.self) { option in
+                    ActivityChip(
+                        title: option?.rawValue ?? "All",
+                        isSelected: activityFilter == option
+                    ) {
+                        activityFilter = option
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+
+            if filtered.isEmpty {
+                Text("No readings in this range.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 150)
+            } else {
+                ReadingsGraph(
+                    readings: filtered,
+                    age: patientAge,
+                    range: range,
+                    caption: graphCaption(count: filtered.count),
+                    selectedID: $selectedReadingID
+                )
+            }
+        }
+        .padding(12)
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(Color.secondary.opacity(0.25), lineWidth: 1)
+        )
     }
 
     // Average circle, variance, and the Recommendations button.
@@ -313,6 +409,27 @@ private struct ReadingRow: View {
     }
 }
 
+// Pill button used for the activity filter.
+private struct ActivityChip: View {
+    let title: String
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.footnote.weight(isSelected ? .semibold : .regular))
+                .foregroundStyle(isSelected ? Color(uiColor: .systemBackground) : Color.primary)
+                .padding(.horizontal, 14)
+                .frame(height: 30)
+                .background(Capsule().fill(isSelected ? Color.primary : Color.clear))
+                .overlay(Capsule().stroke(Color.secondary.opacity(0.4), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
 // save popup (shown from ResultsView)
 struct SaveReadingSheet: View {
     let bpm: Double
@@ -368,42 +485,71 @@ struct SaveReadingSheet: View {
     }
 }
 
-// One plotted reading. `index` is its slot on the x-axis (0 = oldest shown).
-private struct GraphPoint: Identifiable {
-    let index: Int
-    let reading: SavedReading
-    let status: RangeStatus
+// How each activity looks on the graph: its own color and marker shape.
+extension ReadingActivity {
+    var chartColor: Color {
+        switch self {
+        case .none: return .primary
+        case .light: return .orange
+        case .heavy: return .purple
+        }
+    }
 
-    var id: UUID { reading.id }
+    var chartSymbol: BasicChartSymbolShape {
+        switch self {
+        case .none: return .circle
+        case .light: return .square
+        case .heavy: return .diamond
+        }
+    }
+
+    var legendSymbol: String {
+        switch self {
+        case .none: return "circle.fill"
+        case .light: return "square.fill"
+        case .heavy: return "diamond.fill"
+        }
+    }
 }
 
-// Line graph of the newest readings, oldest on the left.
+// Line graph of the (already filtered) readings: real dates on the x-axis.
 private struct ReadingsGraph: View {
-    let readings: [SavedReading]      // newest first, same order as the store
+    let readings: [SavedReading]
     let age: Double
+    let range: ReadingRange
+    let caption: String
     @Binding var selectedID: UUID?
-    
+
     @State private var isTouching = false
     @State private var movedFar = false
     @State private var selectionAtTouchStart: UUID?
-    
-    private let maxPoints = 30
-    
-    // Newest 30 readings, reversed so the oldest is on the left.
-    private var points: [GraphPoint] {
-        let recent = Array(readings.prefix(maxPoints).reversed())
-        return recent.enumerated().map { offset, reading in
-            GraphPoint(
-                index: offset,
-                reading: reading,
-                status: RangeStatus(bpm: reading.bpm, age: age)
-            )
+
+    private var activitiesShown: [ReadingActivity] {
+        ReadingActivity.allCases.filter { activity in
+            readings.contains { $0.activity == activity }
         }
     }
- 
+
+    private func series(for activity: ReadingActivity) -> [SavedReading] {
+        readings
+            .filter { $0.activity == activity }
+            .sorted { $0.date < $1.date }
+    }
+
+    // X-axis window: Week / 30 Days end now; All Time starts at the oldest reading.
+    private func timeWindow(now: Date) -> (start: Date, end: Date) {
+        if let days = range.days {
+            let start = Calendar.current.date(byAdding: .day, value: -days, to: now)
+                ?? now.addingTimeInterval(-Double(days) * 86_400)
+            return (start, now)
+        }
+        let oldest = readings.map(\.date).min() ?? now
+        return (min(oldest, now.addingTimeInterval(-86_400)), now)
+    }
+
     // Y-axis follows the data with padding, in steps of 10.
-    private func yDomain(for points: [GraphPoint]) -> ClosedRange<Double> {
-        let values = points.map { $0.reading.bpm }
+    private func yDomain(for readings: [SavedReading]) -> ClosedRange<Double> {
+        let values = readings.map { $0.bpm }
 
         guard let low = values.min(),
               let high = values.max() else {
@@ -422,69 +568,81 @@ private struct ReadingsGraph: View {
     }
 
     var body: some View {
-        let pts = points
-        let domain = yDomain(for: pts)
-        let middle = (domain.lowerBound + domain.upperBound) / 2
-        let ticks = [domain.lowerBound, middle, domain.upperBound]
-        let selected = pts.first { $0.id == selectedID }
-        let dotSize: CGFloat = pts.count > 12 ? 22 : 40
+        let now = Date()
+        let window = timeWindow(now: now)
+        let span = max(window.end.timeIntervalSince(window.start), 1)
+        let pad = span * 0.06
+        let xDomain = window.start.addingTimeInterval(-pad)...window.end.addingTimeInterval(pad)
+        let tickCount = range == .week ? 4 : 5
+        let xTicks: [Date] = (0..<tickCount).map { i in
+            window.start.addingTimeInterval(span * Double(i) / Double(tickCount - 1))
+        }
 
-        VStack(spacing: 4) {
+        let domain = yDomain(for: readings)
+        let middle = (domain.lowerBound + domain.upperBound) / 2
+        let yTicks = [domain.lowerBound, middle, domain.upperBound]
+        let selected = readings.first { $0.id == selectedID }
+        let dotSize: CGFloat = readings.count > 12 ? 22 : 40
+        let shown = activitiesShown
+
+        VStack(spacing: 8) {
+
+            readoutCard(for: selected)
 
             Chart {
-
-                // Selection marker: dashed guide, halo, and the readout label.
                 if let sel = selected {
-
-                    RuleMark(x: .value("Reading", Double(sel.index)))
+                    RuleMark(x: .value("Date", sel.date))
                         .foregroundStyle(Color.secondary.opacity(0.6))
                         .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
 
                     PointMark(
-                        x: .value("Reading", Double(sel.index)),
-                        y: .value("BPM", sel.reading.bpm)
+                        x: .value("Date", sel.date),
+                        y: .value("BPM", sel.bpm)
                     )
                     .symbolSize(450)
-                    .foregroundStyle(sel.status.color.opacity(0.22))
-                    .annotation(
-                        position: sel.reading.bpm > middle ? .bottom : .top,
-                        alignment: .center,
-                        spacing: 6
-                    ) {
-                        readoutLabel(for: sel)
+                    .foregroundStyle(sel.activity.chartColor.opacity(0.22))
+                }
+                
+                ForEach(shown, id: \.self) { activity in
+                    ForEach(series(for: activity)) { reading in
+                        LineMark(
+                            x: .value("Date", reading.date),
+                            y: .value("BPM", reading.bpm),
+                            series: .value("Activity", activity.rawValue)
+                        )
+                        .foregroundStyle(activity.chartColor)
+                        .lineStyle(
+                            StrokeStyle(
+                                lineWidth: 2.2,
+                                lineCap: .round,
+                                lineJoin: .round
+                            )
+                        )
                     }
                 }
 
-                ForEach(pts) { point in
-                    LineMark(
-                        x: .value("Reading", Double(point.index)),
-                        y: .value("BPM", point.reading.bpm)
-                    )
-                    .foregroundStyle(Color.primary)
-                    .lineStyle(
-                        StrokeStyle(
-                            lineWidth: 2.5,
-                            lineCap: .round,
-                            lineJoin: .round
-                        )
-                    )
-                }
-
-                ForEach(pts) { point in
+                ForEach(readings) { reading in
                     PointMark(
-                        x: .value("Reading", Double(point.index)),
-                        y: .value("BPM", point.reading.bpm)
+                        x: .value("Date", reading.date),
+                        y: .value("BPM", reading.bpm)
                     )
-                    .symbolSize(point.id == selected?.id ? 110 : dotSize)
-                    .foregroundStyle(point.status.color)
+                    .symbol(reading.activity.chartSymbol)
+                    .symbolSize(reading.id == selected?.id ? 110 : dotSize)
+                    .foregroundStyle(reading.activity.chartColor)
                 }
             }
+            .chartXScale(domain: xDomain)
             .chartYScale(domain: domain)
-            .chartXScale(domain: -0.5...(Double(pts.count) - 0.5))
-            .chartXAxis(.hidden)
             .chartLegend(.hidden)
+            .chartXAxis {
+                AxisMarks(values: xTicks) { _ in
+                    AxisValueLabel(
+                        format: Date.FormatStyle.dateTime.month(.abbreviated).day()
+                    )
+                }
+            }
             .chartYAxis {
-                AxisMarks(position: .leading, values: ticks) { _ in
+                AxisMarks(position: .leading, values: yTicks) { _ in
                     AxisGridLine()
                     AxisValueLabel()
                 }
@@ -494,7 +652,6 @@ private struct ReadingsGraph: View {
                     let plotFrame = geo[proxy.plotAreaFrame]
 
                     ZStack {
-                        // The chart's two dark side borders
                         Path { path in
                             path.move(to: CGPoint(x: plotFrame.minX, y: plotFrame.minY - 6))
                             path.addLine(to: CGPoint(x: plotFrame.minX, y: plotFrame.maxY + 6))
@@ -512,43 +669,66 @@ private struct ReadingsGraph: View {
                             .fill(Color.clear)
                             .contentShape(Rectangle())
                             .gesture(
-                                touchGesture(plotFrame: plotFrame, points: pts)
+                                touchGesture(proxy: proxy, plotFrame: plotFrame)
                             )
                     }
                 }
             }
-            .frame(height: 150)
+            .frame(height: 190)
             .accessibilityLabel(
-                "Graph of your \(pts.count) most recent heart rate readings"
+                "Graph of your \(readings.count) heart rate readings"
             )
 
-            Text(readings.count > maxPoints ? "Last \(maxPoints) readings" : "All time")
+            HStack(spacing: 16) {
+                ForEach(shown, id: \.self) { activity in
+                    HStack(spacing: 5) {
+                        Image(systemName: activity.legendSymbol)
+                            .font(.system(size: 9))
+                            .foregroundStyle(activity.chartColor)
+                        Text(activity.rawValue)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+
+            Text(caption)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity)
         }
     }
 
-    // Label shown next to the selected dot.
-    private func readoutLabel(for point: GraphPoint) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text("\(Int(point.reading.bpm.rounded())) BPM · \(point.status.label)")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(point.status.color)
+    // Details of the selected reading, shown above the graph.
+    @ViewBuilder
+    private func readoutCard(for reading: SavedReading?) -> some View {
+        HStack {
+            if let reading {
+                let status = RangeStatus(bpm: reading.bpm, age: age)
 
-            Text(
-                point.reading.date.formatted(date: .abbreviated, time: .shortened)
-                + " · " + point.reading.activity.rawValue
-            )
-            .font(.caption)
-            .foregroundStyle(.secondary)
+                Text("\(Int(reading.bpm.rounded())) BPM · \(status.label)")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(status.color)
+
+                Spacer()
+
+                Text(
+                    reading.date.formatted(date: .abbreviated, time: .shortened)
+                    + " · " + reading.activity.rawValue
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            } else {
+                Text("Tap a point to see details")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+            }
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color(uiColor: .systemBackground))
-        )
+        .frame(height: 36)
         .overlay(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .stroke(Color.secondary.opacity(0.35), lineWidth: 1)
@@ -556,7 +736,7 @@ private struct ReadingsGraph: View {
     }
 
     // Touch down or slide: select the nearest dot.
-    private func touchGesture(plotFrame: CGRect, points: [GraphPoint]) -> some Gesture {
+    private func touchGesture(proxy: ChartProxy, plotFrame: CGRect) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
                 if !isTouching {
@@ -570,23 +750,23 @@ private struct ReadingsGraph: View {
                     movedFar = true
                 }
 
-                if let point = nearestPoint(
+                if let reading = nearestReading(
                     to: value.location,
-                    plotFrame: plotFrame,
-                    points: points
+                    proxy: proxy,
+                    plotFrame: plotFrame
                 ) {
-                    selectedID = point.id
+                    selectedID = reading.id
                 }
             }
             .onEnded { value in
                 if !movedFar,
                    let startID = selectionAtTouchStart,
-                   let point = nearestPoint(
+                   let reading = nearestReading(
                        to: value.location,
-                       plotFrame: plotFrame,
-                       points: points
+                       proxy: proxy,
+                       plotFrame: plotFrame
                    ),
-                   point.id == startID {
+                   reading.id == startID {
                     selectedID = nil
                 }
 
@@ -595,28 +775,32 @@ private struct ReadingsGraph: View {
             }
     }
 
-    // Each reading owns one equal-width slot across the plot area.
-    private func nearestPoint(
+    // Closest dot to the finger, measured on screen (date and BPM position).
+    private func nearestReading(
         to location: CGPoint,
-        plotFrame: CGRect,
-        points: [GraphPoint]
-    ) -> GraphPoint? {
-        guard !points.isEmpty,
-              plotFrame.width > 0 else {
-            return nil
+        proxy: ChartProxy,
+        plotFrame: CGRect
+    ) -> SavedReading? {
+        var best: SavedReading?
+        var bestDistance = CGFloat.greatestFiniteMagnitude
+
+        for reading in readings {
+            guard let x = proxy.position(forX: reading.date),
+                  let y = proxy.position(forY: reading.bpm) else {
+                continue
+            }
+
+            let dx = plotFrame.minX + x - location.x
+            let dy = plotFrame.minY + y - location.y
+            let distance = dx * dx + dy * dy
+
+            if distance < bestDistance {
+                bestDistance = distance
+                best = reading
+            }
         }
 
-        let fraction = min(
-            max((location.x - plotFrame.minX) / plotFrame.width, 0),
-            1
-        )
-
-        let index = min(
-            Int(fraction * Double(points.count)),
-            points.count - 1
-        )
-
-        return points[index]
+        return best
     }
 }
 
@@ -682,5 +866,6 @@ private func heartRange(
 
     return minimum...maximum
 }
+
 
 
